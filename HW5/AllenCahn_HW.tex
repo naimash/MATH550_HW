@@ -1,0 +1,140 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\graphicspath{{figures/}}
+\renewcommand{\arraystretch}{1.25}
+\usepackage{url}
+
+\begin{document}
+
+\noindent{\small Naima Shariff \hfill MATH 550A -- Homework 5}
+\vspace{0.5em}
+
+\noindent We solve the Allen--Cahn equation
+\[
+\phi_t = \epsilon^2\nabla^2\phi - F'(\phi), \qquad F(\phi) = \frac{(\phi^2 - 1)^2}{4}, \qquad F'(\phi) = \phi^3 - \phi, \qquad (x, y) \in [0,1]^2,
+\]
+with Neumann boundary conditions $\phi_x = 0$ at $x = 0, 1$ and $\phi_y = 0$ at $y = 0, 1$. The two phases are $\phi = \pm 1$, separated by thin interfaces about $\epsilon$ wide.
+
+%=====================================================================
+\section*{1. Problem 1: Basic operator splitting}
+
+Each time step solves the diffusion term and then the reaction term:
+\begin{enumerate}
+  \item \textbf{Diffusion} (backward Euler): $\displaystyle (I - \Delta t\,\epsilon^2 L)\,\phi^* = \phi^n$, where $L$ is the discretized Laplacian operator.
+  \item \textbf{Reaction} (exact): $\phi_t = \phi - \phi^3$ solved over $\Delta t$ starting from $\phi^*$,
+  \[
+  \phi^{n+1} = \operatorname{sign}(\phi^*)\,\frac{e^{\Delta t}}{\sqrt{\dfrac{1}{(\phi^*)^2} + e^{2\Delta t} - 1}}.
+  \]
+\end{enumerate}
+The grid was $N = 128$ with $\epsilon = \Delta t = h$, and the initial condition was $\phi^0 = \epsilon\cdot\text{randn}$ with its mean subtracted.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_result.png}
+\caption{The reaction term drives each point toward one of the stable states $\phi = \pm 1$, while diffusion penalizes sharp spatial gradients, so the initial perturbations evolve into separated phase domains that subsequently coarsen. The total mass is not conserved: it only starts to change once interfaces exist, because only the reaction step alters $\sum\phi$.}
+\label{fig:p1}
+\end{figure}
+
+At $t = 50$ the total mass is $-0.07$. The diffusion step conserves $\sum\phi$ exactly because the columns of $L$ sum to zero, so the change in mass comes from the reaction term.
+
+\subsection*{Choosing $\Delta t$}
+
+The run was repeated with $\Delta t = h,\ 4h,\ 16h,\ 64h,\ 128h,\ 256h$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{dt_patterns.png}
+\caption{The scheme is accurate over a wide range of time steps and only degrades once $\Delta t$ is large. With a large step, each reaction step pushes $\phi$ almost all the way to $\pm 1$, which sharpens the interfaces: they are thinner at $128h$, and at $256h$ they are irregular and the pattern differs from the small-$\Delta t$ result. The solution stays within $[-1, 1]$ for every $\Delta t$, so the limit on $\Delta t$ is accuracy rather than stability.}
+\label{fig:dtpat}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{dt_mass.png}
+\caption{The total mass is only weakly affected by the time step. The curves for $\Delta t \le 16h$ nearly coincide; the larger steps differ slightly while the phases form ($t \approx 10$--$15$) and drift apart later.}
+\label{fig:dtmass}
+\end{figure}
+
+The standard stability results are derived for linear problems and apply to a nonlinear problem only locally, through its linearization. Here the linearization is unstable near $\phi = 0$ ($\phi_t \approx +\phi$), and splitting adds a further error, so stability of the full scheme is not guaranteed by the theory. For $N = 128$, $\Delta t \lesssim 64h$ gives reliable results.
+
+%=====================================================================
+\section*{2. Problem 2: Conservative Allen--Cahn}
+
+\subsection*{$\beta(t)$ conserves the total mass}
+
+Integrating the modified equation $\phi_t = \epsilon^2\nabla^2\phi - F'(\phi) + \beta(t)\sqrt{F(\phi)}$ over $\Omega = [0,1]^2$,
+\[
+\frac{d}{dt}\int_\Omega \phi\,dA = \int_\Omega \phi_t\,dA = \epsilon^2\int_\Omega \nabla^2\phi\,dA - \int_\Omega F'(\phi)\,dA + \beta(t)\int_\Omega \sqrt{F(\phi)}\,dA.
+\]
+By the divergence theorem,
+\[
+\int_\Omega \nabla^2\phi\,dA = \int_\Omega \nabla\cdot\nabla\phi\,dA = \oint_{\partial\Omega}\nabla\phi\cdot\mathbf{n}\,ds = 0,
+\]
+because $\nabla\phi\cdot\mathbf{n} = \pm\phi_x$ or $\pm\phi_y$ on the walls, which are zero by the boundary conditions. The diffusion term drops out, leaving
+\[
+\frac{d}{dt}\int_\Omega \phi\,dA = -\int_\Omega F'(\phi)\,dA + \beta(t)\int_\Omega \sqrt{F(\phi)}\,dA.
+\]
+The mass is constant when this is zero:
+\[
+-\int_\Omega F'(\phi)\,dA + \beta(t)\int_\Omega \sqrt{F(\phi)}\,dA = 0 \quad\Longleftrightarrow\quad \beta(t) = \frac{\displaystyle\int_\Omega F'(\phi)\,dA}{\displaystyle\int_\Omega \sqrt{F(\phi)}\,dA}.
+\]
+
+Step (c) is
+\[
+\frac{\phi^{n+1}_{ij} - \phi^{**}_{ij}}{\Delta t} = \beta^{n+1}\sqrt{F(\phi^{**}_{ij})} \quad\Longrightarrow\quad \phi^{n+1}_{ij} = \phi^{**}_{ij} + \Delta t\,\beta^{n+1}\sqrt{F(\phi^{**}_{ij})}.
+\]
+Summing over all grid points ($\beta^{n+1}$ is the same everywhere, so it comes out of the sum),
+\[
+\sum_{ij}\phi^{n+1}_{ij} = \sum_{ij}\phi^{**}_{ij} + \Delta t\,\beta^{n+1}\sum_{ij}\sqrt{F(\phi^{**}_{ij})}.
+\]
+For the mass not to change, the left side must equal the initial mass, $\sum_{ij}\phi^{n+1}_{ij} = \sum_{ij}\phi^0_{ij}$:
+\[
+\sum_{ij}\phi^{0}_{ij} = \sum_{ij}\phi^{**}_{ij} + \Delta t\,\beta^{n+1}\sum_{ij}\sqrt{F(\phi^{**}_{ij})}
+\quad\Longrightarrow\quad
+\beta^{n+1} = \frac{1}{\Delta t}\,\frac{\sum_{ij}\left(\phi^0_{ij} - \phi^{**}_{ij}\right)}{\sum_{ij}\sqrt{F(\phi^{**}_{ij})}}.
+\]
+
+
+The scheme of Problem 1 was run again with step (c) added, using the same grid, $\Delta t = h$ and initial condition.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p2_result.png}
+\caption{The correction removes the mass drift without changing the dynamics: $\sqrt{F(\phi)}$ vanishes in the pure phases, so $\beta\sqrt{F}$ only adjusts the interfaces.}
+\label{fig:p2}
+\end{figure}
+
+%=====================================================================
+\section*{3. Problem 3: Charlie's rule}
+
+We applied the same splitting approach to the Swift--Hohenberg equation, $u_t = -(1 + \nabla^2)^2 u + r\,u - u^3$, reusing our Laplacian, initial condition and mass correction. Each time step solves the linear term and then the reaction term:
+\begin{enumerate}
+  \item \textbf{Linear} (implicit): $\big(I + \Delta t\,(I + L)^2\big)\,u^* = u^n$.
+  \item \textbf{Reaction} (exact): $u_t = ru - u^3$ solved over $\Delta t$,
+  \[
+  u^{n+1} = \operatorname{sign}(u^*)\,\frac{\sqrt{r}\,e^{r\Delta t}}{\sqrt{\dfrac{r}{(u^*)^2} + e^{2r\Delta t} - 1}},
+  \]
+  followed by the mass correction from Problem 2.
+\end{enumerate}
+The grid was $N = 128$ on $[0, 64]^2$ with $r = 0.3$ and $\Delta t = 0.5$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{swift_hohenberg.png}
+\caption{The Swift--Hohenberg equation has a preferred wavelength near $2\pi$, so the noise develops into stripes of fixed spacing that straighten over time.}
+\label{fig:sh}
+\end{figure}
+
+%=====================================================================
+\section*{Acknowledgement of AI use}
+
+An AI model (Claude, Anthropic, Model: Opus 5.5, used through Claude Code in VS Code) was used as a tutor and assistant. It was used for conceptual explanations (what the phase field and the interfaces represent and where the Allen--Cahn equation comes from and how operator splitting works), and assisted in code development and debugging.
+
+
+The notebook, \LaTeX\ source and figures are available in the following GitHub repository: \url{https://github.com/naimash/MATH550_HW}.
+
+\end{document}
